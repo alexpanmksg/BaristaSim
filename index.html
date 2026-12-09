@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BaristaSim</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1512; }
+      #app { position: fixed; inset: 0; }
+      canvas { display: block; }
+      .hud {
+        position: fixed; left: 16px; top: 16px; max-width: min(420px, calc(100vw - 32px));
+        padding: 12px 16px; border-radius: 12px;
+        background: rgba(20, 14, 10, 0.62); backdrop-filter: blur(6px);
+        color: #f4ebe1; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+        pointer-events: none; user-select: none;
+      }
+      .hud h1 { margin: 0 0 4px; font-size: 18px; letter-spacing: 0.02em; }
+      .hud .hint { opacity: 0.75; font-size: 13px; }
+      .hud .status { margin-top: 8px; font-weight: 600; color: #ffcf8a; min-height: 1.45em; }
+      .controls {
+        position: fixed; right: 16px; top: 16px; display: flex; gap: 8px;
+      }
+      .controls button {
+        font: 600 13px system-ui, sans-serif; padding: 8px 12px; border-radius: 999px;
+        border: 1px solid rgba(255,255,255,0.18); background: rgba(20,14,10,0.62);
+        color: #f4ebe1; cursor: pointer; white-space: nowrap;
+      }
+      .controls button:hover { background: rgba(60,40,28,0.8); }
+      @media (max-width: 600px) {
+        .hud { font-size: 13px; padding: 10px 12px; }
+        .hud h1 { font-size: 16px; }
+        .controls { top: auto; bottom: 16px; right: 50%; transform: translateX(50%); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div class="hud">
+      <h1>BaristaSim</h1>
+      <div class="hint">Drag to orbit, scroll to zoom, right-drag to pan. Grind, pull a shot with the group lever, steam milk (pitcher, then left knob), pour, and serve by clicking the cup.</div>
+      <div class="status" id="status">Machine is warm. Ready when you are.</div>
+    </div>
+    <div class="controls">
+      <button id="panels">Panels: white</button>
+      <button id="reset">Reset view</button>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
