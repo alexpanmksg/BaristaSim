@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { mats, shadowAll } from '../materials.js';
 
-// Espresso demitasse on a saucer. Origin = bottom of the saucer.
-export const CUP_FILL_MIN = 0.016; // liquid surface height when empty (just above inner floor)
-export const CUP_FILL_MAX = 0.038; // surface after a straight shot
-export const CUP_MILK_MAX = 0.0555; // surface once topped up with milk (cortado)
+// Espresso demitasse and its saucer, as separate objects.
+// Cup origin = bottom of the cup; saucer origin = bottom of the saucer.
+export const SAUCER_SEAT = 0.007; // height of the cup's base when it sits on the saucer
+export const CUP_FILL_MIN = 0.009; // liquid surface height when empty (just above inner floor)
+export const CUP_FILL_MAX = 0.031; // surface after a straight shot
+export const CUP_MILK_MAX = 0.0485; // surface once topped up with milk (cortado)
 
 const COFFEE = new THREE.Color(0x3b1f10);
 const CORTADO = new THREE.Color(0x8c5a36);
@@ -79,31 +81,32 @@ export function createCup() {
     new THREE.Vector2(0.04, 0.008),
     new THREE.Vector2(0, 0.007),
   ];
-  const saucer = new THREE.Mesh(new THREE.LatheGeometry(saucerProfile, 48), mats.ceramic);
-  group.add(saucer);
+  const saucer = new THREE.Group();
+  saucer.name = 'saucer';
+  saucer.add(new THREE.Mesh(new THREE.LatheGeometry(saucerProfile, 48), mats.ceramic));
 
   // Cup body: outer wall up, lip, inner wall down (thick-walled demitasse)
   const cupProfile = [
+    new THREE.Vector2(0, 0.0),
+    new THREE.Vector2(0.018, 0.0),
+    new THREE.Vector2(0.02, 0.002),
+    new THREE.Vector2(0.026, 0.009),
+    new THREE.Vector2(0.03, 0.023),
+    new THREE.Vector2(0.032, 0.041),
+    new THREE.Vector2(0.033, 0.051),
+    new THREE.Vector2(0.031, 0.0525),
+    new THREE.Vector2(0.027, 0.05),
+    new THREE.Vector2(0.025, 0.033),
+    new THREE.Vector2(0.021, 0.015),
+    new THREE.Vector2(0.015, 0.0075),
     new THREE.Vector2(0, 0.007),
-    new THREE.Vector2(0.018, 0.007),
-    new THREE.Vector2(0.02, 0.009),
-    new THREE.Vector2(0.026, 0.016),
-    new THREE.Vector2(0.03, 0.03),
-    new THREE.Vector2(0.032, 0.048),
-    new THREE.Vector2(0.033, 0.058),
-    new THREE.Vector2(0.031, 0.0595),
-    new THREE.Vector2(0.027, 0.057),
-    new THREE.Vector2(0.025, 0.04),
-    new THREE.Vector2(0.021, 0.022),
-    new THREE.Vector2(0.015, 0.0145),
-    new THREE.Vector2(0, 0.014),
   ];
   const cupBody = new THREE.Mesh(new THREE.LatheGeometry(cupProfile, 48), mats.ceramic);
   group.add(cupBody);
 
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0035, 12, 24, Math.PI * 1.3), mats.ceramic);
   handle.rotation.z = -Math.PI * 0.65;
-  handle.position.set(0.037, 0.036, 0);
+  handle.position.set(0.037, 0.029, 0);
   group.add(handle);
 
   // Liquid: a cone-ish frustum whose top radius follows the inner wall.
@@ -126,7 +129,7 @@ export function createCup() {
 
   // Inner radius at a given height (linear interpolation of the inner wall)
   const inner = [
-    [0.014, 0.015], [0.0145, 0.015], [0.022, 0.021], [0.04, 0.025], [0.057, 0.027],
+    [0.007, 0.015], [0.0075, 0.015], [0.015, 0.021], [0.033, 0.025], [0.05, 0.027],
   ];
   function innerRadius(h) {
     for (let i = 1; i < inner.length; i++) {
@@ -143,7 +146,7 @@ export function createCup() {
   let milk = 0;
   function update() {
     const h = CUP_FILL_MIN + (CUP_FILL_MAX - CUP_FILL_MIN) * level + (CUP_MILK_MAX - CUP_FILL_MAX) * milk;
-    const base = 0.0142;
+    const base = 0.0072;
     const height = Math.max(0.0005, h - base);
     const rTop = innerRadius(h) - 0.0005;
     body.geometry.dispose();
@@ -172,12 +175,14 @@ export function createCup() {
   setFill(0);
 
   shadowAll(group);
+  shadowAll(saucer);
   return {
     group,
+    saucer,
     setFill,
     setArt,
     get fill() { return level; },
     get milk() { return milk; },
-    rimHeight: 0.0595,
+    rimHeight: 0.0525,
   };
 }

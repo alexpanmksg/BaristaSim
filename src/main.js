@@ -4,7 +4,7 @@ import { setupLighting } from './lighting.js';
 import { createCounter, COUNTER_TOP } from './models/counter.js';
 import { createEspressoMachine } from './models/espressoMachine.js';
 import { createGrinder } from './models/grinder.js';
-import { createCup, CUP_FILL_MIN, CUP_FILL_MAX } from './models/cup.js';
+import { createCup, CUP_FILL_MIN, CUP_FILL_MAX, SAUCER_SEAT } from './models/cup.js';
 import { createPitcher, MILK_COLD, MILK_FOAMED } from './models/pitcher.js';
 import { setupInteraction } from './interaction.js';
 
@@ -63,10 +63,15 @@ scene.add(grinder.group);
 
 const cup = createCup();
 const cupAtMachine = new THREE.Vector3(0, COUNTER_TOP + machine.trayTop, -0.06 + machine.groupZ);
-const cupAtServe = new THREE.Vector3(-0.27, COUNTER_TOP, 0.16);
+// The saucer waits on the counter; the cup alone goes on the drip tray and lands on the saucer when served.
+const saucerSpot = new THREE.Vector3(-0.27, COUNTER_TOP, 0.16);
+const cupAtServe = saucerSpot.clone().add(new THREE.Vector3(0, SAUCER_SEAT, 0));
 cup.group.position.copy(cupAtMachine);
 cup.group.traverse((o) => { o.userData.action = 'cup'; });
 scene.add(cup.group);
+cup.saucer.position.copy(saucerSpot);
+cup.saucer.traverse((o) => { o.userData.action = 'cup'; });
+scene.add(cup.saucer);
 
 // Milk pitcher: rests on the counter between the machine and the grinder
 machine.group.updateMatrixWorld(true);
@@ -85,7 +90,7 @@ const pitcherWandPose = () => ({
 const POUR_YAW = 2.04; // approach from the front-right, clear of the portafilter handle
 function pourPose(tilt) {
   const off = pitcher.spoutLocal.clone().applyAxisAngle(AX_Z, tilt).applyAxisAngle(AX_Y, POUR_YAW);
-  const target = cup.group.position.clone().add(new THREE.Vector3(0, 0.072, 0.022));
+  const target = cup.group.position.clone().add(new THREE.Vector3(0, 0.065, 0.022));
   return { pos: target.sub(off), yaw: POUR_YAW, tilt };
 }
 function applyPose(pose) {
@@ -327,7 +332,7 @@ function updateSim(dt) {
     // Lever
     const lu = Math.min(1, t / leverUpT);
     const ld = t > flowEnd ? Math.min(1, (t - flowEnd) / 0.35) : 0;
-    p.leverPivot.rotation.z = THREE.MathUtils.lerp(p.leverRest, p.leverUp, ease(lu) * (1 - ease(ld)));
+    p.setLever(ease(lu) * (1 - ease(ld)));
     p.brewLight.material.emissiveIntensity = t < flowEnd ? 2.5 : 0;
     p.setGauge(1.2 - 0.25 * Math.sin(Math.min(1, t / done) * Math.PI));
     // Flow
@@ -445,7 +450,7 @@ function updateSim(dt) {
       if (flowing) {
         pitcher.body.updateMatrixWorld(true);
         const spout = pitcher.body.localToWorld(pitcher.spoutLocal.clone());
-        const surfaceY = cup.group.position.y + 0.04 + 0.015 * cup.milk;
+        const surfaceY = cup.group.position.y + 0.033 + 0.015 * cup.milk;
         const len = Math.max(0.002, spout.y - surfaceY);
         milkStream.scale.set(1, len, 1);
         milkStream.position.set(spout.x, spout.y - len / 2, spout.z);
