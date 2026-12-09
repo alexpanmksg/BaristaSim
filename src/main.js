@@ -87,10 +87,15 @@ const pitcherWandPose = () => ({
   tilt: 0,
 });
 // Pouring: the pitcher pivots about its spout, which hangs over the cup
-const POUR_YAW = 2.04; // approach from the front-right, clear of the portafilter handle
+const POUR_YAW = 2.55; // approach from the front-right, well clear of the portafilter handle
+const PITCHER_BASE_R = 0.037; // radius of the pitcher's base rim
 function pourPose(tilt) {
   const off = pitcher.spoutLocal.clone().applyAxisAngle(AX_Z, tilt).applyAxisAngle(AX_Y, POUR_YAW);
-  const target = cup.group.position.clone().add(new THREE.Vector3(0, 0.065, 0.022));
+  // Spout height above the cup's base: start high and come down as the pitcher tips,
+  // never closer than 1.3 cm over the rim, and never letting the tilted base dip into the
+  // surface the cup stands on (the drip tray reaches out under the pour).
+  const keepBaseUp = 0.005 + off.y - PITCHER_BASE_R * Math.sin(tilt);
+  const target = cup.group.position.clone().add(new THREE.Vector3(0, Math.max(0.065, keepBaseUp), 0.022));
   return { pos: target.sub(off), yaw: POUR_YAW, tilt };
 }
 function applyPose(pose) {
@@ -101,12 +106,31 @@ function applyPose(pose) {
 function currentPose() {
   return { pos: pitcher.group.position.clone(), yaw: pitcher.group.rotation.y, tilt: pitcher.body.rotation.z };
 }
-// Move along an arc that lifts and swings forward, so it clears the wands and cup
-function tweenPose(a, b, k, lift = 0.07, forward = 0.08) {
-  const e = ease(k);
-  const arc = Math.sin(e * Math.PI);
+// Collision-free route between two pitcher poses: ease out in front of the group,
+// rise above the portafilter handle and collar, cross over, then come down and in.
+const ROUTE_Z = machine.group.localToWorld(new THREE.Vector3(0, 0, machine.groupZ + 0.115)).z; // in front of the collar
+const ROUTE_Y = COUNTER_TOP + 0.235; // pitcher base clears the handle and collar
+function makeRoute(from, to) {
+  const out = (p, tilt) => ({ pos: new THREE.Vector3(p.pos.x, p.pos.y + 0.012, Math.max(p.pos.z, ROUTE_Z)), yaw: p.yaw, tilt });
+  const high = (p) => ({ pos: new THREE.Vector3(p.pos.x, ROUTE_Y, Math.max(p.pos.z, ROUTE_Z)), yaw: p.yaw, tilt: 0 });
+  // Stay upright until the last leg, so a tilted rim never swings over the handle
+  const pts = [from, out(from, 0), high(from), high(to), out(to, 0), to];
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    const d = pts[i].pos.distanceTo(pts[i - 1].pos) + 0.03 * Math.abs(pts[i].yaw - pts[i - 1].yaw);
+    cum.push(cum[i - 1] + Math.max(d, 1e-4));
+  }
+  return { pts, cum };
+}
+function followRoute(route, k) {
+  const { pts, cum } = route;
+  const s = ease(Math.min(1, Math.max(0, k))) * cum[cum.length - 1];
+  let i = 1;
+  while (i < pts.length - 1 && cum[i] < s) i++;
+  const a = pts[i - 1], b = pts[i];
+  const e = (s - cum[i - 1]) / (cum[i] - cum[i - 1]);
   applyPose({
-    pos: a.pos.clone().lerp(b.pos, e).add(new THREE.Vector3(0, arc * lift, arc * forward)),
+    pos: a.pos.clone().lerp(b.pos, e),
     yaw: THREE.MathUtils.lerp(a.yaw, b.yaw, e),
     tilt: THREE.MathUtils.lerp(a.tilt, b.tilt, e),
   });
@@ -383,9 +407,10 @@ function updateSim(dt) {
   }
 
   if (state.busy === 'pitcher') {
-    const dur = 0.9;
-    tweenPose(state.poseFrom, state.poseTo, Math.min(1, t / dur));
-    if (t >= dur) { state.pitcherAt = state.pitcherTo; state.busy = null; }
+    const dur = 1.3;
+    if (!state.route) state.route = makeRoute(state.poseFrom, state.poseTo);
+    followRoute(state.route, t / dur);
+    if (t >= dur) { state.route = null; state.pitcherAt = state.pitcherTo; state.busy = null; }
   }
 
   if (state.busy === 'milk') {
@@ -432,10 +457,12 @@ function updateSim(dt) {
   }
 
   if (state.busy === 'pour') {
-    const moveIn = 0.9, pourEnd = 3.5, back = 4.4;
+    const moveIn = 1.3, pourEnd = 3.9, back = 5.2;
     if (t < moveIn) {
-      tweenPose(state.poseFrom, pourPose(-0.35), t / moveIn, 0.06, 0.05);
+      if (!state.route) state.route = makeRoute(state.poseFrom, pourPose(-0.35));
+      followRoute(state.route, t / moveIn);
     } else if (t < pourEnd) {
+      state.route = null;
       const k = (t - moveIn) / (pourEnd - moveIn);
       const pose = pourPose(THREE.MathUtils.lerp(-0.35, -1.0, ease(k)));
       // Wiggle side to side while the heart forms, then pull through
@@ -457,11 +484,11 @@ function updateSim(dt) {
       }
     } else if (t < back) {
       milkStream.visible = false;
-      if (!state.poseBack) state.poseBack = currentPose();
-      tweenPose(state.poseBack, PITCHER_REST, (t - pourEnd) / (back - pourEnd), 0.05, 0.06);
+      if (!state.route) state.route = makeRoute(currentPose(), PITCHER_REST);
+      followRoute(state.route, (t - pourEnd) / (back - pourEnd));
     } else {
       applyPose(PITCHER_REST);
-      state.poseBack = null;
+      state.route = null;
       pitcher.setMilk(MILK_COLD); // refilled from the fridge
       state.milk = 'cold';
       state.pitcherAt = 'rest';
